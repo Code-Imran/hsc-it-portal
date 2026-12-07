@@ -11,7 +11,7 @@
 - **Framework:** Astro (SSR Mode with `@astrojs/cloudflare` adapter).
 - **Hosting / Deployment:** Cloudflare Worker `hsc-it-portal` at `https://hsc-it-portal.imranshaikh.workers.dev`, built from GitHub by Cloudflare Workers Builds. Active branch: `feature/portal-update`. The old GitHub Pages workflow (`.github/workflows/deploy.yaml`) is stale and is not the deployment target.
 - **Database / Storage (current vs planned):**
-  - **Cloudflare KV:** The adapter-generated Worker config binds `SESSION` (Astro sessions) and `IMAGES`; the source `wrangler.toml` does not pin namespace IDs. Confirm bindings in the Cloudflare dashboard before relying on them.
+  - **Cloudflare KV:** `wrangler.toml` pins the `SESSION` binding to KV namespace `061502be03b74a0aad895b1ed9a36f4e`; the adapter auto-adds the `IMAGES` binding. Confirm the namespace still exists in the Cloudflare dashboard before relying on session persistence.
   - **Cloudflare D1 (planned):** User profiles, subscription status, test attempts, and question-bank records are still a roadmap item. The current app keeps exam-session progress in browser `localStorage` and grades statelessly on the Worker.
 - **Edge Security:** Cloudflare WAF, Rate Limiting, Bot Fight Mode.
 - **Payments:** Razorpay / Cashfree UPI Intent (GPay, PhonePe, Paytm) validated via HMAC-SHA256 serverless webhooks.
@@ -64,6 +64,6 @@ Every question across all 6 chapters strictly adheres to this standard:
 - **Exam result modal (fixed):** `/api/exam/submit` rejects unknown question IDs but tolerates partial/malformed answers for known questions, so a bad Q4/Q5 selection cannot abort the whole submission. `src/pages/simulator.astro` caps Q4 at 2 and Q5 at 3 selections and wraps session completion in a `try/catch`, so the result modal still appears if session bookkeeping fails.
 - **Auth UI (unmounted):** `PortalNavigation.astro` no longer renders the student-profile button, `PortalAuthModal`, or the profile greeting. The modal and auth APIs still exist but are unreachable from the current UI.
 - **Homepage cleanup:** `src/pages/old.astro` was deleted.
-- **Deployment config:** `.wrangler/deploy/config.json` now uses POSIX relative paths (`../../dist/server/wrangler.json`) so Linux CI can resolve the adapter-generated Worker config.
+- **Deployment config:** `.wrangler/deploy/config.json` now uses POSIX relative paths (`../../dist/server/wrangler.json`) so Linux CI can resolve the adapter-generated Worker config. `wrangler.toml` also pins the `SESSION` KV binding to namespace `061502be03b74a0aad895b1ed9a36f4e`, preventing the adapter from generating an identifierless binding during deploy.
 - **Verification:** `npm run build` and `wrangler deploy --dry-run` pass locally. The result-modal fix was verified in headless Firefox (science and commerce) and confirmed by the user.
 - **Git/deploy:** commits `e15ac41` and `a60fd31` were pushed to `origin/feature/portal-update`. The Cloudflare Workers Builds check for `a60fd31` failed (build `0f59bffc-55c9-42b8-97aa-3048f151a369`); the live Worker still serves the previous manual deployment. Build logs require Cloudflare dashboard access or an authenticated API token. The legacy `Deply-portal.bat` helper pushes the current branch via `git add -A` and relies on Cloudflare auto-deploy; it does not pin a production branch.

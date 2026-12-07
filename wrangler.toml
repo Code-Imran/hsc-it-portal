@@ -1,6 +1,10 @@
 name = "hsc-it-portal"
 compatibility_date = "2026-11-03"
 
+[[kv_namespaces]]
+binding = "SESSION"
+id = "061502be03b74a0aad895b1ed9a36f4e"
+
 [assets]
 directory = "./dist/client"
 binding = "ASSETS"

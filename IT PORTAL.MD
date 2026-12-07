@@ -187,7 +187,7 @@ your-project-root/
 * **Astro 7.4.5** with `output: 'server'` and `@astrojs/cloudflare` 14.4.4. Tailwind CSS v4 is loaded through `@tailwindcss/vite` in `astro.config.mjs`; global styles live in `src/styles/global.css`.
 * `npm run dev` runs `astro dev` on `http://localhost:4321`. The adapter is always active, so the earlier claim of a "static dev output without the Cloudflare adapter" no longer matches the config.
 * `npm run build` produces the Cloudflare server build. Deployment target is the Worker `https://hsc-it-portal.imranshaikh.workers.dev`; Cloudflare Workers Builds deploys with `wrangler deploy` via the adapter-generated `dist/server/wrangler.json`. `.wrangler/deploy/config.json` must use POSIX relative paths for Linux CI. The latest pushed build failed; see “Deployment status” in §6.
-* `astro.config.mjs` and `wrangler.toml` do not declare a KV namespace or D1 binding. The adapter-generated `dist/server/wrangler.json` adds `SESSION` (KV) and `IMAGES` bindings without namespace IDs; confirm the live Worker bindings in the Cloudflare dashboard before relying on session persistence across requests.
+* `wrangler.toml` pins the `SESSION` binding to KV namespace `061502be03b74a0aad895b1ed9a36f4e`; the adapter still auto-adds the `IMAGES` binding. Confirm the namespace exists and is bound to the live Worker in the Cloudflare dashboard before relying on session persistence across requests.
 * `pdfmake` is a dependency and `src/components/utils/pdfGenerator.js` imports it, but that helper is unused. The homepage loads pdfmake 0.2.7 from a CDN instead.
 
 ### Navigation and URL map
@@ -264,6 +264,7 @@ Use this section as a concise starting point for future maintenance; confirm cur
 - The portal auth UI is unmounted: `PortalNavigation.astro` no longer renders the student-profile button, `PortalAuthModal`, or the profile greeting. The modal and auth APIs remain in the code but are unreachable.
 - `src/pages/old.astro` was deleted.
 - `.wrangler/deploy/config.json` was normalized to POSIX paths so Linux CI can resolve the adapter-generated Worker config.
+- `wrangler.toml` now pins the `SESSION` KV binding to namespace `061502be03b74a0aad895b1ed9a36f4e`, so the adapter no longer generates an identifierless KV binding during deploy.
 - Weightage practice pages shuffle question order on load. Quiz and objective mock-exam results count only answered questions/marks, show a personalized score message, and provide a share/copy-link action.
 - A completed assessment increments a per-assessment counter in browser `localStorage`; later attempts are intended to require Google sign-in. This is a UX-only restriction, not tamper-proof, and is currently inert while `PortalAuthModal` is unmounted.
 - `practicals/group-a.astro` was added with six shared HTML5/CSS SOPs and per-SOP anchor links from the practicals hub.
