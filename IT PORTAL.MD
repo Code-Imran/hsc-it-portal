@@ -1,6 +1,8 @@
 # Maharashtra HSC IT Online Exam Portal & Simulator (2027)
 
-> **Document Purpose:** Complete single-source architectural specification, database schema, syllabus mapping, UI/UX interaction blueprint, anti-scraping logic, and exam engine rules for the Maharashtra State Board HSC Information Technology Computerized Exam Portal & Simulator.
+> **Document Purpose:** Architectural specification, syllabus mapping, UI/UX blueprint, question-bank wiring, exam engine rules, and current implementation status for the Maharashtra State Board HSC Information Technology Computerized Exam Portal & Simulator.
+>
+> **Last audited:** 2026-12-07 against branch `feature/portal-update` (Astro 7.4.5, `@astrojs/cloudflare` 14.4.4). Board-spec sections (1–2) describe the official exam; later sections describe what the repository actually implements.
 
 ---
 
@@ -27,11 +29,13 @@
   * `Q. 7` — Answer in Brief / Short Notes (Attempt 5 out of 8 Questions × 2 Marks = 10M)
   * `Q. 8` — Programming / Practical Slips (Attempt 2 out of 4 Slips × 10 Marks = 20M)
 
+> **Engine note:** the simulator supplies Q1–Q6 exactly as above and auto-grades only those sections (50 marks). Q7 and Q8 are written practice and are not auto-graded. The assembler currently ships 5 fixed Q7 prompts and 2 fixed Q8 slips, not the 8/4 pools implied by "5 of 8" and "2 of 4"; see §5.
+
 ---
 
 ## 2. Practical Examination Blueprint 2027 (20 Marks Total)
 
-Internal lab examination conducted at Junior College centers across Maharashtra:
+Internal lab examination conducted at Junior College centers across Maharashtra. Implemented on `/practicals`.
 
 | Component | Marks | Evaluation Criteria |
 | :--- | :---: | :--- |
@@ -46,15 +50,22 @@ Internal lab examination conducted at Junior College centers across Maharashtra:
 
 ## 3. Syllabus Mapping & Cross-Stream Logic
 
-| Module Name | Science Stream (Code 97) | Commerce Stream (Code 99) | Shared Strategy in System |
+| Module Name | Science Stream (Code 97) | Commerce Stream (Code 99) | Notes |
 | :--- | :--- | :--- | :--- |
-| **Advanced Web Designing** | Chapter 1 | Chapter 1 | **Shared Module:** HTML5 forms, CSS3 Flexbox, Audio/Video, client-side `<map>` and `<area>`. |
-| **Digital Marketing & SEO** | Chapter 2 | Chapter 2 | **Shared Module:** On-Page, Off-Page, White/Black Hat, PageRank, meta crawler tags. |
-| **Advanced JavaScript** | Chapter 3 | Chapter 3 | **Shared Module:** Client form validation (`onsubmit`, `onblur`), String & Math objects. |
-| **Emerging Technologies** | Chapter 4 | Chapter 4 | **Shared Module:** Cloud models (IaaS, PaaS, SaaS), IoT elements, AI, 5G wireless. |
-| **Server-Side Scripting (PHP)** | Chapter 5 | — | **Science Exclusive:** Variables, superglobals (`$_POST`, `$_GET`), arrays, custom functions. |
-| **Database Concepts (RDBMS)** | — | Chapter 5 | **Commerce Exclusive:** Relational tables, Keys (Primary/Foreign), SQL DDL/DML, LibreOffice Base. |
-| **E-Commerce & E-Governance** | Chapter 6 | Chapter 6 | **Shared Module:** B2B/B2C/C2C models, EDI transactions, SSL/SET security, G2C models. |
+| **Advanced Web Designing** | Chapter 1 | Chapter 1 | Shared module: HTML5 forms, CSS3 Flexbox, Audio/Video, client-side `<map>`/`<area>`. |
+| **Digital Marketing & SEO** | Chapter 2 | Chapter 2 | Science bank is SEO-focused; Commerce bank is Digital Marketing-focused. |
+| **Advanced JavaScript** | Chapter 3 | — | JavaScript data exists (`tps-ch3-javascript.json`) but is **not wired into the shared exam/weightage assembler**; only `/mcqs/advanced-javascript` uses it. |
+| **Emerging Technologies** | Chapter 4 | Chapter 4 | Shared module: Cloud models (IaaS/PaaS/SaaS), IoT, AI, 5G. |
+| **Server-Side Scripting (PHP)** | Chapter 5 | — | Science exclusive. |
+| **Database Concepts (RDBMS)** | — | Chapter 5 | Commerce exclusive (LibreOffice Base). |
+| **Accounting & GST** | — | Chapter 3 | **Commerce-only chapter implemented in the bank** (`tps-comm-ch3-accounting-gst.json`); the syllabus table above historically listed Advanced JavaScript for Commerce, which the code does not do. |
+| **E-Commerce & E-Governance** | Chapter 6 | Chapter 6 | Shared module: B2B/B2C/C2C, EDI, SSL/SET, G2C. |
+
+### Actual Question-Bank Wiring (`src/data/questions/index.js`)
+* **Science sources:** Ch1 web, Ch2 SEO, Ch4 emerging tech, Ch5 PHP, Ch6 e-commerce. Ch3 JavaScript is omitted.
+* **Commerce sources:** Ch1 web, Ch2 digital marketing, Ch3 accounting/GST, Ch5 LibreOffice Base, Ch6 e-commerce. Ch3 JavaScript is omitted.
+* **Match questions:** Science draws only from `tps-ch4-emerging-tech.json`; Commerce draws only from `tps-comm-ch5-libreoffice-base.json`.
+* **Record counts (audited):** 248 (Ch1) + 69 (Sci Ch2) + 84 (Ch3 JS, unused by assembler) + 111 (Ch4) + 60 (Sci Ch5) + 185 (Ch6) + 66 (Comm Ch2) + 96 (Comm Ch3) + 48 (Comm Ch5) = **967 records**. `src/data/questions.json` is a separate placeholder bank and is not used by the simulator.
 
 ---
 
@@ -62,91 +73,160 @@ Internal lab examination conducted at Junior College centers across Maharashtra:
 
 ```text
 your-project-root/
-├── ARCHITECTURE.md                               # System documentation (This file)
-├── package.json
-├── astro.config.mjs
+├── IT PORTAL.MD                                 # This document
+├── package.json / package-lock.json
+├── astro.config.mjs                             # output:'server' + Cloudflare adapter + Tailwind v4
+├── wrangler.toml                                # Worker name hsc-it-portal, ASSETS binding, observability
+├── .env.example                                 # GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
+├── Deply-portal.bat / Setup-ITPortal.ps1 / dev.ps1
+├── docs/
+│   └── student-authentication.md                # OAuth + guest-profile + attempt-limit notes
+├── public/
+│   └── robots.txt
+├── .github/workflows/deploy.yaml                # Legacy GitHub Pages workflow (see §5)
 └── src/
-    ├── styles/
-    │   └── global.css                            # Global Tailwind directives & dark mode rules
+    ├── env.d.ts                                 # App.SessionData (portalProfile, googleOAuthFlow)
+    ├── QuizRunner.astro                         # Generic quiz component (currently not imported)
+    ├── short-notes.json                         # Data for /short-notes
+    ├── styles/global.css                        # Tailwind v4 import, dark-mode variant, base styles
     ├── layouts/
-    │   └── PortalLayout.astro                    # Shell: SEO, nav menu, and vertical stream switcher
+    │   ├── PortalLayout.astro                   # SEO head, nav, vertical stream switcher, footer
+    │   └── ExamLayout.astro
+    ├── components/
+    │   ├── PortalNavigation.astro               # Header + nav + session elapsed-time clock
+    │   ├── PortalAuthModal.astro                # Google/guest profile dialog (currently unreferenced)
+    │   ├── StudentLogin.astro                   # Simulator seat-number login
+    │   ├── SopCard.astro
+    │   └── utils/pdfGenerator.js                # pdfmake helper (currently unused)
+    ├── lib/
+    │   ├── auth/
+    │   │   ├── http.ts                          # JSON/origin/return-path helpers
+    │   │   ├── profile.ts                       # PortalProfile + GoogleOAuthFlow types
+    │   │   └── runtime-env.dev.ts               # Local env shim (currently unused)
+    │   └── exam/sessionManager.js               # localStorage session, tab lock, tab-switch counter
+    ├── types/
+    │   └── exam-session.ts
     ├── data/
-    │   ├── types.ts                              # TypeScript interfaces for short notes and exam models
-    │   └── notes/                                # Scalable JSON datasets for Q7 Answer in Brief
+    │   ├── types.ts
+    │   ├── questions.json                       # Placeholder bank (not used by simulator)
+    │   ├── questions/
+    │   │   ├── index.js                         # Seeded assembler: getExamData(stream, sessionId)
+    │   │   ├── tps-ch1-web-designing.json
+    │   │   ├── tps-ch2-seo.json
+    │   │   ├── tps-ch3-javascript.json          # Only used by /mcqs/advanced-javascript
+    │   │   ├── tps-ch4-emerging-tech.json
+    │   │   ├── tps-ch5-php.json
+    │   │   ├── tps-ch6-ecommerce.json
+    │   │   ├── tps-comm-ch2-digital-marketing.json
+    │   │   ├── tps-comm-ch3-accounting-gst.json
+    │   │   └── tps-comm-ch5-libreoffice-base.json
+    │   └── notes/
     │       ├── ch1-web-designing-notes.json
     │       ├── ch2-seo-notes.json
     │       ├── ch3-javascript-notes.json
     │       ├── ch4-emerging-tech-notes.json
-    │       ├── ch5-php-notes.json                # Science Exclusive (Code 97)
-    │       ├── ch5-rdbms-notes.json              # Commerce Exclusive (Code 99)
-    │       └── ch6-ecommerce-notes.json
+    │       ├── ch5-php-notes.json               # Science (97)
+    │       ├── ch5-rdbms-notes.json             # Commerce (99)
+    │       ├── ch6-ecommerce-notes.json
+    │       └── web-designing.astro              # Misfiled notes page (should live under pages/notes/)
     └── pages/
-        ├── index.astro                           # Homepage & syllabus curriculum overview
-        ├── simulator.astro                       # 80-Mark full mock exam simulator engine
+        ├── index.astro                          # Home, syllabus, paper pattern, PDF generator
+        ├── 404.astro
+        ├── contact.astro
+        ├── downloads.astro                      # Balbharati PDF + study-resource hub
+        ├── premium.astro                        # Web3Forms enrollment page (placeholder key)
+        ├── short-notes.astro                    # Standalone Q7 notes from src/short-notes.json
+        ├── q8-vault.astro                       # Six Q8 programming slips with solutions
+        ├── simulator.astro                      # 80-mark mock exam client
+        ├── practice.astro                       # Redirects to /mcqs
+        ├── mock-exam.astro                      # Redirects to /simulator
+        ├── exam/
+        │   ├── login.astro                      # Seat-number / stream login
+        │   └── instructions.astro               # Begin-exam confirmation
         ├── practicals/
-        │   └── index.astro                       # 20-Mark SOP Solutions Hub + 2027 Practical Blueprint
+        │   ├── index.astro                      # 20-mark blueprint + SOP hub
+        │   ├── group-a.astro                    # Six shared HTML5/CSS SOPs
+        │   ├── class-12-science.astro
+        │   └── class-12-commerce.astro
         ├── mcqs/
-        │   ├── index.astro                       # Main MCQs navigation directory
-        │   ├── web-designing.astro               # Chapter 1 MCQs
-        │   ├── digital-marketing-seo.astro       # Chapter 2 MCQs
-        │   ├── advanced-javascript.astro         # Chapter 3 MCQs
-        │   ├── emerging-technologies.astro       # Chapter 4 MCQs
-        │   ├── server-side-scripting-php.astro   # Chapter 5 Science MCQs (Code 97)
-        │   ├── database-concepts-rdbms.astro     # Chapter 5 Commerce MCQs (Code 99)
-        │   └── ecommerce-egovernance.astro       # Chapter 6 MCQs
-        └── notes/
-            ├── index.astro                       # Main Q7 Short Notes directory
-            ├── web-designing.astro               # Chapter 1 Short Notes
-            ├── digital-marketing-seo.astro       # Chapter 2 Short Notes
-            ├── advanced-javascript.astro         # Chapter 3 Short Notes
-            ├── emerging-technologies.astro       # Chapter 4 Short Notes
-            ├── server-side-scripting-php.astro   # Chapter 5 Science Short Notes (Code 97)
-            ├── database-concepts-rdbms.astro     # Chapter 5 Commerce Short Notes (Code 99)
-            └── ecommerce-egovernance.astro       # Chapter 6 Short Notes
+        │   ├── index.astro                      # Chapter directory
+        │   ├── [slug].astro                     # Weightage practice (footer links)
+        │   ├── web-designing.astro
+        │   ├── digital-marketing-seo.astro
+        │   ├── advanced-javascript.astro        # Uses tps-ch3-javascript.json directly
+        │   ├── emerging-technologies.astro
+        │   ├── server-side-scripting-php.astro
+        │   ├── database-concepts-rdbms.astro
+        │   └── ecommerce-egovernance.astro
+        ├── notes/
+        │   ├── index.astro                      # Q7 short-notes hub
+        │   ├── advanced-javascript.astro
+        │   ├── database-concepts-rdbms.astro
+        │   ├── digital-marketing-seo.astro
+        │   ├── ecommerce-egovernance.astro
+        │   ├── emerging-technologies.astro
+        │   └── server-side-scripting-php.astro  # No web-designing.astro — link is broken
+        └── api/
+            ├── auth/
+            │   ├── google/start.ts
+            │   ├── google/callback.ts
+            │   ├── register.ts
+            │   ├── profile.ts
+            │   └── logout.ts
+            └── exam/
+                ├── start.ts                     # GET + POST, strips answer keys
+                ├── submit.ts                    # Server-side grading of Q1–Q6
+                └── answer-key.ts                # PDF answer-key data
+```
 
 ---
 
-## 5. Project Handoff & Development Notes
+## 5. Current Implementation & Audit Findings
 
-Use this section as a concise starting point for future maintenance; confirm current files and git status before editing because this is a shared checkout with user-owned staged and unstaged work.
+### Stack and build
+* **Astro 7.4.5** with `output: 'server'` and `@astrojs/cloudflare` 14.4.4. Tailwind CSS v4 is loaded through `@tailwindcss/vite` in `astro.config.mjs`; global styles live in `src/styles/global.css`.
+* `npm run dev` runs `astro dev` on `http://localhost:4321`. The adapter is always active, so the earlier claim of a "static dev output without the Cloudflare adapter" no longer matches the config.
+* `npm run build` produces the Cloudflare server build. Deployment target is the Worker `https://hsc-it-portal.imranshaikh.workers.dev`; Cloudflare Workers Builds deploys with `wrangler deploy` via the adapter-generated `dist/server/wrangler.json`. `.wrangler/deploy/config.json` must use POSIX relative paths for Linux CI.
+* No explicit Astro `session` driver, KV namespace, or D1 binding is configured in `astro.config.mjs` or `wrangler.toml`. Auth routes use the Astro `session` API and `env` from `cloudflare:workers`; verify session persistence on the target Worker before relying on it across requests.
+* `pdfmake` is a dependency and `src/components/utils/pdfGenerator.js` imports it, but that helper is unused. The homepage loads pdfmake 0.2.7 from a CDN instead.
 
-### Stack and local workflow
+### Navigation and URL map
+* `src/layouts/PortalLayout.astro` renders the SEO head, `PortalNavigation`, the desktop edge-docked Science/Commerce stream switcher (`localStorage` key `selected_stream`), and the footer.
+* `PortalNavigation` shows brand, a desktop session elapsed-time clock, and the link row: **Home** (desktop), **All MCQs** `/mcqs`, **Short Notes** `/notes`, **Q8 Coding** `/q8-vault`, **Paper Pattern** `/#pattern` (desktop), **Practicals** `/practicals`, **Contact us** `/contact`, **Exam Demo** `/simulator`.
+* Redirects: `/practice` → `/mcqs`, `/mock-exam` → `/simulator`.
+* **Auth UI is currently unmounted:** `PortalNavigation.astro` has the student-profile button, `PortalAuthModal` mount, and `/api/auth/profile` greeting fetch removed. The modal and auth APIs still exist but are no longer mounted anywhere.
 
-- Astro 7 with Tailwind CSS v4; deploy target is the Cloudflare Worker at `https://hsc-it-portal.imranshaikh.workers.dev`. Keep the portal and login on this Worker origin; GitHub Pages cannot run the server APIs or share its session cookies.
-- `npm run dev` starts the local server (normally `http://localhost:4321`). The dev server intentionally uses static output without the Cloudflare adapter to avoid the Windows/Miniflare issue; API routes that need runtime behavior must set `export const prerender = false`.
-- `npm run build` runs the Cloudflare server build. Check the build output and smoke-test relevant routes after changing shared layout or APIs.
-- Local OAuth settings belong in ignored `.env.local` (see `.env.example`); production values belong in Wrangler secrets. Never put client secrets in source, frontend variables, chat, or committed files.
-
-### Authentication
-
-- `src/components/PortalAuthModal.astro` and `src/pages/api/auth/*` implement Google OAuth and optional guest profiles separately from the simulator's seat-number login.
-- Google sign-in uses authorization code + PKCE, one-time state in the server session, verified Google userinfo, and does not persist access tokens or ask for Google passwords. Production Astro sessions use Cloudflare KV; local dev uses an in-memory session driver.
-- “Continue without Google” creates a session-only, unverified student profile. It is not password authentication and must not grant protected access by itself.
-- For Google OAuth, register `https://hsc-it-portal.imranshaikh.workers.dev/api/auth/google/callback` as an Authorized redirect URI and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as secrets on the `hsc-it-portal` Worker. Use `npx wrangler secret put GOOGLE_CLIENT_ID --name hsc-it-portal` and `npx wrangler secret put GOOGLE_CLIENT_SECRET --name hsc-it-portal`.
-
-### Navigation and current URL map
-
-- `src/components/PortalNavigation.astro` is the reusable responsive header; `src/layouts/PortalLayout.astro` supplies page content and the legacy desktop Science/Commerce stream switcher.
-- Current header design: brand + student profile action, desktop online-time display, then a horizontal link row: Home (desktop only), All MCQs, Short Notes, Q8 Coding, Paper Pattern (desktop only), Practicals, Exam Demo. The profile name is populated from `/api/auth/profile`; the elapsed-time display is tab-session-only.
-- Current links: `/mcqs`, `/notes`, `/q8-vault`, `/#pattern`, `/practicals`, `/simulator`. `/practice` redirects to `/mcqs`; `/mock-exam` redirects to `/simulator`.
-- `/downloads` is a download hub. The verified Std 12 textbook PDF URL is `https://ebooks.ebalbharati.in/pdfs/1203010499.pdf`; use the official catalog `https://ebooks.ebalbharati.in/` for other streams/standards instead of guessing direct PDF URLs. External links open with `target="_blank"` and `rel="noopener noreferrer"`.
-- The shared layout historically had a mobile bottom dock, a promotional overlay, and hamburger navigation; those were removed when the header was simplified. Check with the user before restoring any of those elements if the desired design is unclear.
+### Authentication and profiles
+* `src/pages/api/auth/*` implements Google OAuth (authorization code + PKCE, random state stored in the server session with a 10-minute TTL, verified Google `userinfo`, `email_verified` required) and a guest "student profile" that is explicitly **not** identity-verified.
+* `PortalAuthModal.astro` implements the sign-in UI, guest registration form, sign-out, and the "one completed attempt requires Google" client-side gate (`localStorage` key `hsc_portal_completed_assessment_attempts`). Because the modal is currently unmounted, that gate is inactive in the current build.
+* `docs/student-authentication.md` documents the intended flow and Google Cloud configuration. It still claims production sessions use Cloudflare KV; treat that as an intention to verify, not a confirmed binding in this checkout.
 
 ### Exam simulator
+* `src/pages/simulator.astro` uses the seeded assembler in `src/data/questions/index.js`. A paper is reproducible from `(stream, sessionId)` at both `POST /api/exam/start` and `POST /api/exam/submit`.
+* `/api/exam/start` strips `ans` and `server_only` before returning questions. `/api/exam/submit` rejects unknown question IDs but tolerates partial/malformed answers for known questions (graded as wrong or ignored), so a bad multi-select cannot block the result modal. It grades only Q1–Q6; Q4 answers 2 marks, Q5 answers 3 marks, everything else 1 mark. Score is computed only from answered questions. The simulator caps Q4 at 2 and Q5 at 3 selections.
+* `src/lib/exam/sessionManager.js` stores the simulator session in `localStorage` (`hsc_it_session`), uses a `sessionStorage` tab binding plus a `localStorage` cross-tab lease, and counts tab focus loss. This is crash recovery and practice-only anti-tamper, not secure proctoring.
+* Exam flow: `/exam/login` (name, 4–12 character alphanumeric seat number, stream) → `/exam/instructions` (150 minutes, 80 marks) → `/simulator`. The end-exam dialog uses demo invigilator password `1234`.
+* Q7/Q8 text is rendered but never submitted for grading; the result modal scores only the objective sections.
 
-- `src/pages/simulator.astro` uses the bank assembler in `src/data/questions/index.js`; do not substitute `src/data/questions.json`, which is a separate placeholder bank.
-- The paper must be reproducible from the same `sessionId` at both `POST /api/exam/start` and `POST /api/exam/submit`, so server-side grading matches the displayed paper. The GET/start response must not disclose answer keys; numeric MCQ answer indexes and T/F values are normalized before paper option shuffling.
-- Keep the session-aware browser recovery flow and student identity/auth system distinct from the simulator seat-number login. Browser storage anti-tamper protections are practice-only, not secure proctoring.
+### Router and content
+* `/mcqs/[slug].astro` is prerendered and generates seven weightage slugs used by the footer: `fill-in-the-blanks`, `true-false`, `one-correct`, `two-correct`, `three-correct`, `short-notes`, `match-pairs`.
+* Chapter MCQ pages each import a specific JSON bank. `/mcqs/advanced-javascript` is the only page that reads `tps-ch3-javascript.json`.
+* `/notes` hub links to chapter notes pages that each import `src/data/notes/*.json`. `/short-notes` is a separate page backed by `src/short-notes.json`.
+* `/practicals/index.astro` implements the 20-mark split (15 lab + 5 journal), Group A SOP cards, and Science Group B cards. `/practicals/group-a.astro` contains six shared HTML5/CSS SOPs; `/q8-vault.astro` contains six Q8 slips.
 
-### Recent practice features (October 2026)
-
-- The objective mock-exam paper is randomized from a session ID and remains reproducible for grading. Its pattern is 10 fill-in-the-blanks, 10 true/false, 10 single-correct MCQs, 5 two-correct MCQs, 2 three-correct MCQs, and one four-pair match group.
-- The seven chapter MCQ quizzes shuffle question order on page load. Quiz and objective mock-exam results count only answered questions/marks, show a personalized score message, and provide a share/copy-link action.
-- A completed assessment increments a per-assessment counter in browser `localStorage`; later attempts require Google sign-in. This is a UX-only restriction, not tamper-proof.
-- Targeted verification was run for Science and Commerce paper patterns/randomization and empty, 1-mark, and 2-mark grading; all changed inline scripts were syntax-checked. These changes were not built or deployed in that work session.
+### Known gaps and inconsistencies
+1. **Mounted auth UI missing.** `PortalAuthModal` is not imported by any layout/page after the nav change. Google/guest UI and the post-attempt Google gate are unreachable even though the APIs work.
+2. **Broken notes link.** `/notes` links Chapter 1 to `/notes/web-designing`, but no such page exists. The file was saved as `src/data/notes/web-designing.astro` instead of `src/pages/notes/web-designing.astro`.
+3. **Weightage slug mismatches.** `mcqs/[slug].astro` maps `fill-in-the-blanks` to `targetType: "fill_blank"` while the JSON uses `"fill_in_the_blanks"`, and maps `short-notes` to `"notes"` while notes data is not in the question bank. Both hit the zero-result fallback, which shows the first 10 Ch1 questions with the first option marked correct.
+4. **Chapter 3 JavaScript is unwired.** `tps-ch3-javascript.json` (84 records) is absent from both the exam assembler and `[slug].astro` source list. The simulator and weightage pages never use it.
+5. **Commerce Chapter 3 mismatch.** The bank uses Accounting & GST for Commerce Ch3 while the homepage/syllabus copy still presents Advanced JavaScript as the shared Ch3 module.
+6. **Q7/Q8 presentation conflicts.** The board-pattern table says Q7 = 5 of 8 × 2 = 10M, but the homepage callout says "Q7 SECTION (8 MARKS) • Answer 2 of 4 (4 Marks Each)" and `/short-notes` says "Q7 (8 Marks Total)". The assembler provides 5 Q7 prompts and 2 Q8 slips.
+7. **Stale GitHub Pages workflow.** `.github/workflows/deploy.yaml` still deploys to GitHub Pages on `main`, but the app uses `output: 'server'` with the Cloudflare adapter and server APIs. Cloudflare is the real target.
+8. **SEO placeholders.** `astro.config.mjs` has no `site`, so `PortalLayout` canonical URLs fall back to `https://yourdomain.in`. `public/robots.txt` points its sitemap at `https://yourdomain.com/sitemap.xml`.
+9. **Unused assets.** `src/QuizRunner.astro`, `src/components/utils/pdfGenerator.js`, and `src/lib/auth/runtime-env.dev.ts` are not imported anywhere. `src/pages/premium.astro` still contains `YOUR_WEB3FORMS_ACCESS_KEY_HERE`.
+10. **Tracked local Wrangler state.** `.astro/dev.json` and `.wrangler/**` (including Miniflare SQLite state) are tracked and change whenever dev/build runs; they are not source changes. The adapter redirect in `.wrangler/deploy/config.json` must keep POSIX separators for Linux CI.
 
 ### Deferred task: bare-bones student sign-in log (no email notifications)
-
 When asked to implement this later, keep it simple and do not add an admin dashboard:
 
 1. Create a Cloudflare D1 database and bind it to the `hsc-it-portal` Worker; add a SQL migration for a minimal student sign-in table.
@@ -154,7 +234,38 @@ When asked to implement this later, keep it simple and do not add an admin dashb
 3. Do not collect or store request IP addresses, location, or OAuth tokens. Never expose student rows through a public API or frontend route.
 4. Update the privacy notice to disclose stored fields, purpose, and retention. Verify locally with a D1 test binding before deploying.
 
-### Safe editing in this checkout
+---
 
-- The configured workspace is the existing `E:\Videos\web\IT PORTAL` checkout on `main`. There may be unrelated staged/unstaged source, content, and Wrangler local-state changes.
-- Inspect `git status --short` and targeted diffs before editing. Preserve existing user changes; do not reset, broadly stage, commit, push, or deploy unless the user explicitly asks. Stage/commit only the intended paths when specifically requested.
+## 6. Project Handoff & Development Notes
+
+Use this section as a concise starting point for future maintenance; confirm current files and `git status` before editing because this is a shared checkout with user-owned staged and unstaged work.
+
+### Local workflow
+- `npm run dev` starts the local server (normally `http://localhost:4321`). API routes that need runtime behavior must keep `export const prerender = false`.
+- `npm run build` runs the Cloudflare server build. Check the build output and smoke-test `/`, `/mcqs`, `/notes`, `/practicals`, `/q8-vault`, `/simulator`, and the `/api/exam/*` routes after changing shared layout or APIs.
+- Local OAuth settings belong in ignored `.env.local` (see `.env.example`); production values belong in Wrangler secrets. Never put client secrets in source, frontend variables, chat, or committed files.
+
+### Authentication configuration
+- Google sign-in uses authorization code + PKCE, one-time state in the server session, verified Google userinfo, and does not persist access tokens or ask for Google passwords.
+- "Continue without Google" creates a session-only, unverified student profile. It is not password authentication and must not grant protected access by itself.
+- For Google OAuth, register `https://hsc-it-portal.imranshaikh.workers.dev/api/auth/google/callback` as an Authorized redirect URI and set the secrets on the `hsc-it-portal` Worker:
+  `npx wrangler secret put GOOGLE_CLIENT_ID --name hsc-it-portal`
+  `npx wrangler secret put GOOGLE_CLIENT_SECRET --name hsc-it-portal`
+- Keep the portal and login on the Worker origin; GitHub Pages cannot run the server APIs or share its session cookies. The `.github/workflows/deploy.yaml` Pages workflow is stale for this architecture.
+
+### Exam engine
+- `src/pages/simulator.astro` uses the bank assembler in `src/data/questions/index.js`; do not substitute `src/data/questions.json`, which is a separate placeholder bank.
+- The paper must be reproducible from the same `sessionId` at both `POST /api/exam/start` and `POST /api/exam/submit`, so server-side grading matches the displayed paper. The start response must not disclose answer keys; numeric MCQ answer indexes and T/F values are normalized before paper option shuffling.
+- Keep the browser session-recovery flow and simulator seat-number login distinct from the Google/guest student identity system. Browser storage anti-tamper protections are practice-only, not secure proctoring.
+- Q1–Q6 are auto-graded; Q7–Q8 remain written practice. If the board pattern must show 5-of-8 and 2-of-4, expand the Q7/Q8 pools in `index.js` and align the homepage/`/short-notes` copy.
+
+### Recent changes
+- Weightage practice pages shuffle question order on load. Quiz and objective mock-exam results count only answered questions/marks, show a personalized score message, and provide a share/copy-link action.
+- A completed assessment increments a per-assessment counter in browser `localStorage`; later attempts are intended to require Google sign-in. This is a UX-only restriction, not tamper-proof, and is currently inert while `PortalAuthModal` is unmounted.
+- `practicals/group-a.astro` was added with six shared HTML5/CSS SOPs and per-SOP anchor links from the practicals hub.
+- The header was simplified; a mobile bottom dock and promotional overlay are no longer present. Check with the user before restoring removed navigation elements.
+
+### Safe editing in this checkout
+- The active branch is `feature/portal-update` (not `main`) in the current Linux workspace. The historical notes referenced `E:\Videos\web\IT PORTAL` on `main`; confirm the actual path and branch before publishing.
+- There may be unrelated staged/unstaged source, content, and Wrangler local-state changes. Inspect `git status --short` and targeted diffs before editing.
+- Preserve existing user changes; do not reset, broadly stage, commit, push, or deploy unless the user explicitly asks. Stage/commit only the intended paths when specifically requested.
