@@ -2,7 +2,7 @@
 
 > **Document Purpose:** Architectural specification, syllabus mapping, UI/UX blueprint, question-bank wiring, exam engine rules, and current implementation status for the Maharashtra State Board HSC Information Technology Computerized Exam Portal & Simulator.
 >
-> **Last audited:** 2026-12-07 against branch `feature/portal-update` (Astro 7.4.5, `@astrojs/cloudflare` 14.4.4). Board-spec sections (1–2) describe the official exam; later sections describe what the repository actually implements.
+> **Last audited:** 2026-12-07 against branch `feature/portal-update` at commit `a60fd31` (Astro 7.4.5, `@astrojs/cloudflare` 14.4.4). Board-spec sections (1–2) describe the official exam; later sections describe what the repository actually implements.
 
 ---
 
@@ -186,8 +186,8 @@ your-project-root/
 ### Stack and build
 * **Astro 7.4.5** with `output: 'server'` and `@astrojs/cloudflare` 14.4.4. Tailwind CSS v4 is loaded through `@tailwindcss/vite` in `astro.config.mjs`; global styles live in `src/styles/global.css`.
 * `npm run dev` runs `astro dev` on `http://localhost:4321`. The adapter is always active, so the earlier claim of a "static dev output without the Cloudflare adapter" no longer matches the config.
-* `npm run build` produces the Cloudflare server build. Deployment target is the Worker `https://hsc-it-portal.imranshaikh.workers.dev`; Cloudflare Workers Builds deploys with `wrangler deploy` via the adapter-generated `dist/server/wrangler.json`. `.wrangler/deploy/config.json` must use POSIX relative paths for Linux CI.
-* No explicit Astro `session` driver, KV namespace, or D1 binding is configured in `astro.config.mjs` or `wrangler.toml`. Auth routes use the Astro `session` API and `env` from `cloudflare:workers`; verify session persistence on the target Worker before relying on it across requests.
+* `npm run build` produces the Cloudflare server build. Deployment target is the Worker `https://hsc-it-portal.imranshaikh.workers.dev`; Cloudflare Workers Builds deploys with `wrangler deploy` via the adapter-generated `dist/server/wrangler.json`. `.wrangler/deploy/config.json` must use POSIX relative paths for Linux CI. The latest pushed build failed; see “Deployment status” in §6.
+* `astro.config.mjs` and `wrangler.toml` do not declare a KV namespace or D1 binding. The adapter-generated `dist/server/wrangler.json` adds `SESSION` (KV) and `IMAGES` bindings without namespace IDs; confirm the live Worker bindings in the Cloudflare dashboard before relying on session persistence across requests.
 * `pdfmake` is a dependency and `src/components/utils/pdfGenerator.js` imports it, but that helper is unused. The homepage loads pdfmake 0.2.7 from a CDN instead.
 
 ### Navigation and URL map
@@ -260,12 +260,24 @@ Use this section as a concise starting point for future maintenance; confirm cur
 - Q1–Q6 are auto-graded; Q7–Q8 remain written practice. If the board pattern must show 5-of-8 and 2-of-4, expand the Q7/Q8 pools in `index.js` and align the homepage/`/short-notes` copy.
 
 ### Recent changes
+- The exam result modal was fixed: `/api/exam/submit` rejects unknown question IDs but tolerates partial/malformed answers for known questions, so a bad Q4/Q5 selection cannot abort the submission. The simulator caps Q4 at 2 and Q5 at 3 selections and wraps session completion in a `try/catch`, so the result modal still appears.
+- The portal auth UI is unmounted: `PortalNavigation.astro` no longer renders the student-profile button, `PortalAuthModal`, or the profile greeting. The modal and auth APIs remain in the code but are unreachable.
+- `src/pages/old.astro` was deleted.
+- `.wrangler/deploy/config.json` was normalized to POSIX paths so Linux CI can resolve the adapter-generated Worker config.
 - Weightage practice pages shuffle question order on load. Quiz and objective mock-exam results count only answered questions/marks, show a personalized score message, and provide a share/copy-link action.
 - A completed assessment increments a per-assessment counter in browser `localStorage`; later attempts are intended to require Google sign-in. This is a UX-only restriction, not tamper-proof, and is currently inert while `PortalAuthModal` is unmounted.
 - `practicals/group-a.astro` was added with six shared HTML5/CSS SOPs and per-SOP anchor links from the practicals hub.
 - The header was simplified; a mobile bottom dock and promotional overlay are no longer present. Check with the user before restoring removed navigation elements.
 
+### Deployment status (2026-12-07)
+- Commits `e15ac41` (exam result fix) and `a60fd31` (auth UI removal + deploy config) are pushed to `origin/feature/portal-update` (`6fec66b..a60fd31`).
+- Local `npm run build` and `wrangler deploy --dry-run` pass.
+- The Cloudflare Workers Builds check for `a60fd31` failed (build `0f59bffc-55c9-42b8-97aa-3048f151a369`). Logs are available only in the Cloudflare dashboard or through an authenticated API token.
+- The live Worker `https://hsc-it-portal.imranshaikh.workers.dev` still serves the previous manual deployment; the new commits are not live yet.
+- Previous deploys used `Deply-portal.bat`: it runs `git add -A`, commits, and pushes the current branch, after which Cloudflare Workers Builds auto-deploys. It does not pin a production branch and stages tracked local-state files (`.astro/dev.json`, `.wrangler/state/**`), so prefer explicit staging for source-only commits.
+- Next step: inspect the Cloudflare build log to determine whether the failure is in the build or deploy step before changing config further.
+
 ### Safe editing in this checkout
-- The active branch is `feature/portal-update` (not `main`) in the current Linux workspace. The historical notes referenced `E:\Videos\web\IT PORTAL` on `main`; confirm the actual path and branch before publishing.
+- The active branch is `feature/portal-update` (not `main`) in the current Linux workspace. The last pushed commit is `a60fd31` (2026-12-07). The historical notes referenced `E:\Videos\web\IT PORTAL` on `main`; confirm the actual path and branch before publishing.
 - There may be unrelated staged/unstaged source, content, and Wrangler local-state changes. Inspect `git status --short` and targeted diffs before editing.
 - Preserve existing user changes; do not reset, broadly stage, commit, push, or deploy unless the user explicitly asks. Stage/commit only the intended paths when specifically requested.
