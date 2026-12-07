@@ -548,11 +548,16 @@ import PortalLayout from "../layouts/PortalLayout.astro";
         });
       });
 
+      const maxChoices = activeSecKey === "q4" ? 2 : 3;
       document.querySelectorAll('.q-chk').forEach(c => {
         c.addEventListener('change', (e) => {
           const qid = e.target.dataset.id;
           if (!draftAnswers[qid]) draftAnswers[qid] = [];
           if (e.target.checked) {
+            if (draftAnswers[qid].length >= maxChoices) {
+              e.target.checked = false;
+              return;
+            }
             draftAnswers[qid].push(e.target.value);
           } else {
             draftAnswers[qid] = draftAnswers[qid].filter(v => v !== e.target.value);
@@ -674,7 +679,11 @@ import PortalLayout from "../layouts/PortalLayout.astro";
           ? `${activeSession.student.studentName}, you scored ${result.scoredMarks} out of ${result.totalMarks} marks across ${result.attemptedQuestions} answered questions.`
           : `${activeSession.student.studentName}, no objective questions were answered, so this round has no objective score.`;
         document.getElementById("mockExamAttemptCount").textContent = `${result.attemptedQuestions} objective questions answered. Score is calculated only from answered questions.`;
-        completeSession(result.scoredMarks);
+        try {
+          completeSession(result.scoredMarks);
+        } catch (error) {
+          console.error("Could not mark the exam session complete:", error);
+        }
         document.dispatchEvent(new CustomEvent("portal:quiz-completed", { detail: { path: "/simulator" } }));
         tabProtectionCleanup();
         isLockedOut = true;

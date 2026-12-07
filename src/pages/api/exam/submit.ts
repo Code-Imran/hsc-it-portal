@@ -3,18 +3,19 @@ import type { APIRoute } from 'astro';
 export const prerender = false;
 import { getExamData } from '../../../data/questions/index.js';
 
-type ExamQuestion = { id: string; ans: unknown };
+type ExamQuestion = { id: string; ans: unknown; opts?: unknown };
 type QuestionForGrading = { sectionKey: string; question: ExamQuestion };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isValidAnswer(sectionKey: string, answer: unknown): boolean {
+function isValidAnswer(sectionKey: string, answer: unknown, optionCount = 0): boolean {
   if (sectionKey === 'q2') return typeof answer === 'boolean';
   if (sectionKey === 'q4' || sectionKey === 'q5') {
     return Array.isArray(answer)
-      && answer.length === (sectionKey === 'q4' ? 2 : 3)
+      && answer.length > 0
+      && answer.length <= optionCount
       && answer.every((value) => typeof value === 'string' && value.length > 0 && value.length <= 512)
       && new Set(answer).size === answer.length;
   }
@@ -65,8 +66,12 @@ export const POST: APIRoute = async ({ request }) => {
 
   for (const [id, answer] of Object.entries(body.submissions)) {
     const entry = questionsById.get(id);
-    if (!entry || !isValidAnswer(entry.sectionKey, answer)) {
+    if (!entry) {
       return jsonResponse({ success: false, error: 'The answer set contains an invalid question or answer.' }, 400);
+    }
+    const optionCount = Array.isArray(entry.question.opts) ? entry.question.opts.length : 0;
+    if (!isValidAnswer(entry.sectionKey, answer, optionCount)) {
+      delete body.submissions[id];
     }
   }
 
